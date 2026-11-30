@@ -20,7 +20,7 @@ const S = {
   inited: false, page: 'all', ready: false, dstate: null, devices: [], current: null,
   tools: { adb: true, scrcpy: true }, settings: {}, version: '', repo: '', logs: [],
   mirrors: new Set(), briefs: {}, rec: { active: false, started: 0 }, info: null, infoAt: 0, frame: null,
-  rate: store.get('rate', 1500),
+  rate: [0, 1, 800].includes(store.get('rate', 1)) ? store.get('rate', 1) : 1,
   files: { path: '/sdcard', items: [], view: [], sel: new Set(), filter: '', sort: 'name', asc: true, anchor: null, loaded: false },
   apps: { kind: 'user', list: [], filter: '', sel: null, loaded: false, token: 0 },
   history: [], hi: 0,
@@ -114,18 +114,22 @@ function confirmBox({ title, body = '', items = null, ok = 'ยืนยัน',
     return m;
   }, danger ? '[data-r="0"]' : '[data-r="1"]').then(v => !!v);
 }
-function promptBox({ title, body = '', value = '', ok = 'บันทึก', placeholder = '', allowEmpty = false }) {
+function promptBox({ title, body = '', value = '', ok = 'บันทึก', placeholder = '', allowEmpty = false, multiline = false }) {
   return dialog(() => {
-    const m = modal(`<h3>${esc(title)}</h3>${body ? `<p>${esc(body)}</p>` : ''}<input class="input" value="${esc(value)}" placeholder="${esc(placeholder)}" spellcheck="false">`
+    const field = multiline
+      ? `<textarea class="input area" rows="3" placeholder="${esc(placeholder)}" spellcheck="false">${esc(value)}</textarea>`
+      : `<input class="input" value="${esc(value)}" placeholder="${esc(placeholder)}" spellcheck="false">`;
+    const m = modal(`<h3>${esc(title)}</h3>${body ? `<p>${esc(body)}</p>` : ''}${field}`
       + `<div class="modal-actions"><button class="btn ghost" data-r="0">ยกเลิก</button><button class="btn primary" data-r="1">${esc(ok)}</button></div>`);
-    const inp = m.querySelector('input');
+    const inp = m.querySelector('input, textarea');
     const submit = () => { const v = inp.value.trim(); if (v || allowEmpty) m._done(v); };
     m.querySelector('[data-r="0"]').onclick = () => m._done(null);
     m.querySelector('[data-r="1"]').onclick = submit;
-    inp.onkeydown = e => { if (e.key === 'Enter') submit(); };
-    setTimeout(() => { inp.focus(); const dot = value.lastIndexOf('.'); inp.setSelectionRange(0, dot > 0 ? dot : value.length); }, 0);
+    // textarea: Enter = ขึ้นบรรทัดใหม่, Ctrl+Enter = บันทึก / input: Enter = บันทึก
+    inp.onkeydown = e => { if (e.key === 'Enter' && (!multiline || e.ctrlKey)) { e.preventDefault(); submit(); } };
+    setTimeout(() => { inp.focus(); const dot = value.lastIndexOf('.'); inp.setSelectionRange(0, multiline || dot <= 0 ? value.length : dot); }, 0);
     return m;
-  }, 'input');
+  }, 'input, textarea');
 }
 
 /* ================================================================ navigation */
@@ -198,15 +202,15 @@ async function renameDevice(serial) {
   const d = S.devices.find(x => x.serial === serial);
   if (!d) return;
   const name = await promptBox({
-    title: 'ตั้งชื่อมือถือ', body: `จำชื่อนี้ไว้กับเครื่อง ${d.hw || d.serial} ถอดแล้วเสียบใหม่ก็ยังใช้ชื่อเดิม เว้นว่างเพื่อใช้ชื่อเดิมของเครื่อง`,
-    value: d.alias || '', placeholder: S.briefs[serial]?.name || d.model || 'เช่น มือถือร้าน 1', ok: 'บันทึก', allowEmpty: true,
+    title: 'ตั้งชื่อมือถือ', body: `จำชื่อนี้ไว้กับเครื่อง ${d.hw || d.serial} ถอดแล้วเสียบใหม่ก็ยังใช้ชื่อเดิม · กด Enter เพื่อขึ้นบรรทัดใหม่ (ได้ถึง 3 บรรทัด) · เว้นว่างเพื่อใช้ชื่อเดิมของเครื่อง`,
+    value: d.alias || '', placeholder: S.briefs[serial]?.name || d.model || 'เช่น มือถือร้าน 1', ok: 'บันทึก', allowEmpty: true, multiline: true,
   });
   if (name === null) return;
   try {
     const st = await call('device_rename', serial, name);
     S.settings = st.settings;
     applyDevices(st);
-    toast(name ? `ตั้งชื่อ "${name}" แล้ว` : 'ใช้ชื่อเดิมของเครื่องแล้ว', 'ok');
+    toast(name ? `ตั้งชื่อ "${name.replace(/\n/g, ' ')}" แล้ว` : 'ใช้ชื่อเดิมของเครื่องแล้ว', 'ok');
   } catch { /* แจ้งแล้ว */ }
 }
 
@@ -331,7 +335,7 @@ function renderSwitch() {
   const d = S.devices.find(x => x.serial === S.current);
   const dot = $('#status-dot');
   dot.className = 'status-dot ' + (!d ? '' : d.state === 'device' ? 'ok' : d.state === 'unauthorized' ? 'wait' : 'bad');
-  $('#ds-name').textContent = d ? devName(d) : 'ยังไม่ได้เชื่อมต่อ';
+  $('#ds-name').textContent = d ? devName(d).replace(/\n/g, ' ') : 'ยังไม่ได้เชื่อมต่อ';
   $('#ds-sub').textContent = deviceSub(d) + (S.devices.length > 1 ? ` (มี ${S.devices.length} เครื่อง)` : '');
 }
 function renderDeviceMenu() {
@@ -412,7 +416,8 @@ const loop = {
 };
 async function grab(imgSel, phoneSel) {
   const serial = S.current;
-  const f = await quiet('screen_frame', 1400);
+  // ภาพเล็กลง = จับ/ส่ง/ถอดรหัสเร็วขึ้น ดีเลย์น้อยลง โหมด "ลื่นที่สุด" จับต่อเนื่องไม่หยุดพัก
+  const f = await quiet('screen_frame', S.rate === 1 ? 900 : 1200);
   if (!f || serial !== S.current) return false;
   S.frame = f;
   $(imgSel).src = f.img;
@@ -422,7 +427,7 @@ async function grab(imgSel, phoneSel) {
 function setRate(r) {
   S.rate = r; store.set('rate', r);
   $$('#rate-seg button').forEach(b => b.classList.toggle('on', +b.dataset.rate === r));
-  $('#live-empty').textContent = r ? 'กำลังโหลดภาพหน้าจอ' : 'กด "ปกติ" หรือ "เร็ว" เพื่อดูหน้าจอ';
+  $('#live-empty').textContent = r ? 'กำลังโหลดภาพหน้าจอ' : 'กด "ลื่นที่สุด" เพื่อดูหน้าจอ';
   loop.restart();
 }
 function afterAction() {

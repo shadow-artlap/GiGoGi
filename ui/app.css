@@ -125,6 +125,7 @@ button { cursor: pointer; }
 .input:focus, .search:focus-within { border-color: #4f8a35; }
 .input::placeholder, .search input::placeholder { color: var(--ash-2); }
 .input.short { width: 130px; flex: none; }
+.input.area { width: 100%; height: auto; min-height: 84px; padding: 10px 12px; line-height: 1.5; resize: vertical; font-family: inherit; }
 .search {
   display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; border-radius: var(--r-s);
   border: 1px solid var(--seam-2); background: var(--void); color: var(--ash);
@@ -437,7 +438,7 @@ label.set-row { cursor: pointer; }
 .phone.mini .phone-screen { border-radius: 20px; }
 .tile.waiting .phone-empty { color: var(--amber); }
 .tile-body { width: 100%; text-align: center; }
-.tile-body h3 { font: 600 var(--t-l)/1.25 var(--display); margin: 0 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile-body h3 { font: 600 var(--t-l)/1.25 var(--display); margin: 0 0 4px; overflow: hidden; white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 .tile-sub { display: flex; justify-content: center; align-items: center; gap: 8px; margin: 0; color: var(--ash); font-size: var(--t-s); }
 .tile-sub .here { color: var(--lime); }
 .tile-actions { display: flex; justify-content: center; gap: 8px; margin-top: 14px; }

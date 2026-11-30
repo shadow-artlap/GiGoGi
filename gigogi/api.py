@@ -108,7 +108,7 @@ def _load_settings():
         s["quality"] = "balanced"
     if s["input_mode"] not in INPUT_MODES:
         s["input_mode"] = "normal"
-    s["device_names"] = {str(k)[:64]: str(v)[:40] for k, v in s["device_names"].items() if str(v).strip()}
+    s["device_names"] = {str(k)[:64]: str(v)[:60] for k, v in s["device_names"].items() if str(v).strip()}
     clean = []
     for item in s["schedules"]:
         try:
@@ -373,7 +373,9 @@ class Api:
     # ================================================================ device names
     def device_rename(self, serial, name):
         """ตั้งชื่อเครื่อง ผูกกับ serial ของตัวเครื่อง ถอดเสียบครั้งหน้าก็ยังจำได้ ชื่อว่าง = ลบชื่อ"""
-        name = re.sub(r"\s+", " ", str(name or "")).strip()[:40]
+        # เก็บการขึ้นบรรทัดใหม่ไว้ (ได้ถึง 3 บรรทัด) ตัดช่องว่างซ้ำในแต่ละบรรทัด
+        lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in str(name or "").splitlines()]
+        name = "\n".join([ln for ln in lines if ln][:3])[:60]
         hw = self._hw_serial(serial) if serial in self._devices else str(serial)[:64]
         names = dict(self._settings["device_names"])
         if name:
@@ -688,7 +690,7 @@ class Api:
         }
 
     # ================================================================ screen
-    def screen_frame(self, max_side=1400, serial=None):
+    def screen_frame(self, max_side=1000, serial=None, quality=70):
         a = self._need(serial)
         code, data, err = a.run("exec-out", "screencap -p", binary=True, timeout=15)
         i = data.find(b"\x89PNG")
@@ -700,9 +702,9 @@ class Api:
         scale = min(1.0, max_side / max(w, h))
         im = im.convert("RGB")
         if scale < 1:
-            im = im.resize((int(w * scale), int(h * scale)), Image.BILINEAR)
+            im = im.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.BILINEAR)
         buf = io.BytesIO()
-        im.save(buf, "JPEG", quality=74)
+        im.save(buf, "JPEG", quality=int(quality))
         return {"img": "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii"), "w": w, "h": h}
 
     def device_brief(self, serial):
